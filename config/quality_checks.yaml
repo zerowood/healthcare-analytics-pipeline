@@ -1,0 +1,74 @@
+# Data quality checks, compiled to SQL by hcpipeline.quality.
+# Each test may set `severity: warn` and `max_failures: n`.
+models:
+  stg_patients:
+    tests:
+      - row_count: {min: 1}
+    columns:
+      patient_id: [not_null, unique]
+      birth_date: [not_null]
+      sex:
+        - accepted_values: {values: [F, M]}
+      payer:
+        - accepted_values: {values: [Medicare, Medicaid, Commercial, Self-pay, Unknown]}
+
+  stg_facilities:
+    columns:
+      facility_id: [not_null, unique]
+      bed_count:
+        - accepted_range: {min: 1, max: 5000}
+
+  stg_encounters:
+    tests:
+      - row_count: {min: 1}
+      - expression: {sql: "end_ts >= start_ts"}
+    columns:
+      encounter_id: [not_null, unique]
+      patient_id:
+        - not_null
+        # Encounters for quarantined patients are expected; warn but don't fail.
+        - relationships: {to: stg_patients, field: patient_id, severity: warn}
+      facility_id:
+        - relationships: {to: stg_facilities, field: facility_id}
+      encounter_class:
+        - accepted_values: {values: [ambulatory, emergency, inpatient, outpatient]}
+
+  stg_conditions:
+    columns:
+      condition_id: [not_null, unique]
+      code: [not_null]
+
+  int_inpatient_stays:
+    tests:
+      - expression: {sql: "days_to_next_admission IS NULL OR days_to_next_admission >= 0"}
+    columns:
+      encounter_id: [not_null, unique]
+      length_of_stay_days:
+        - accepted_range: {min: 0, max: 365}
+
+  fct_encounters:
+    columns:
+      encounter_id: [not_null, unique]
+      patient_id:
+        - relationships: {to: dim_patient, field: patient_id}
+
+  fct_readmissions:
+    tests:
+      - row_count: {min: 100}
+      - expression: {sql: "readmitted_30d IN (0, 1)"}
+      - expression: {sql: "prior_inpatient_365d >= 0 AND prior_ed_visits_365d >= 0"}
+      # Label sanity: readmitted rows must have a next admission within 30 days.
+      - expression: {sql: "readmitted_30d = 0 OR days_to_next_admission <= 30"}
+    columns:
+      encounter_id: [not_null, unique]
+      age_at_admission:
+        - accepted_range: {min: 0, max: 90}
+      chronic_condition_count:
+        - accepted_range: {min: 0, max: 6}
+      patient_id:
+        - relationships: {to: dim_patient, field: patient_id}
+
+  mart_readmission_summary:
+    columns:
+      readmission_rate_30d:
+        - accepted_range: {min: 0, max: 1}
