@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Pipeline outputs (never commit data, even synthetic)
+data/*
+!data/.gitkeep
+artifacts/*
+!artifacts/.gitkeep
+
+# Local config
+.env
+.DS_Store
+.idea/
+.vscode/
