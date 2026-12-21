@@ -1,0 +1,57 @@
+# Pipeline configuration.
+# Every value can be overridden with an environment variable using ${VAR:-default}.
+# See .env.example for the full list of supported variables.
+
+project_name: healthcare-analytics-pipeline
+environment: ${HCP_ENV:-local}
+log_level: ${HCP_LOG_LEVEL:-INFO}
+
+paths:
+  raw_dir: ${HCP_RAW_DIR:-data/raw}
+  warehouse_path: ${HCP_WAREHOUSE_PATH:-data/warehouse.duckdb}
+  artifacts_dir: ${HCP_ARTIFACTS_DIR:-artifacts}
+  sql_dir: ${HCP_SQL_DIR:-sql/models}
+  quality_checks: ${HCP_QUALITY_CHECKS:-config/quality_checks.yaml}
+
+generator:
+  seed: ${HCP_SEED:-42}
+  n_patients: ${HCP_N_PATIENTS:-10000}
+  n_facilities: ${HCP_N_FACILITIES:-8}
+  start_date: ${HCP_START_DATE:-2021-01-01}
+  end_date: ${HCP_END_DATE:-2025-12-31}
+  # Share of rows deliberately corrupted so the validation layer has something to catch.
+  dirty_row_rate: ${HCP_DIRTY_ROW_RATE:-0.01}
+
+ingestion:
+  # Fail the load if more than this share of a file's rows are quarantined.
+  max_quarantine_rate: ${HCP_MAX_QUARANTINE_RATE:-0.05}
+
+model:
+  target: readmitted_30d
+  # Admissions on or after this date are held out as the test set (temporal split).
+  test_start_date: ${HCP_TEST_START_DATE:-2025-01-01}
+  # Share of the training period (latest admissions) used for model selection.
+  validation_fraction: 0.2
+  random_state: ${HCP_SEED:-42}
+  # Flag the top N% riskiest discharges for care-management follow-up.
+  alert_top_pct: ${HCP_ALERT_TOP_PCT:-0.2}
+  candidates: [logistic_regression, gradient_boosting]
+  numeric_features:
+    - age_at_admission
+    - length_of_stay_days
+    - prior_inpatient_365d
+    - prior_ed_visits_365d
+    - chronic_condition_count
+    - has_diabetes
+    - has_heart_failure
+    - has_copd
+    - has_ckd
+    - has_hypertension
+    - has_depression
+  categorical_features:
+    - discharge_disposition
+    - admission_dx_category
+    - payer
+  # Audited for fairness but never used as model inputs.
+  fairness_attributes: [sex, race, ethnicity, payer, age_band]
+  min_group_size: 100
